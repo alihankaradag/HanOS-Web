@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>HanOS — ESP32-S31 Embedded Linux OS (Live)</title>
+<link rel="icon" type="image/jpeg" href="hanos_head.jpg">
+<style>
+  :root {
+    --bg: #080608;
+    --panel: #130e12;
+    --card: #1b1419;
+    --border: #3d222a;
+    --crimson: #b91c1c;
+    --crimson-hi: #dc2626;
+    --gold: #f59e0b;
+    --text: #f8fafc;
+    --muted: #9ca3af;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  body {
+    min-height: 100vh;
+    background: radial-gradient(circle at 50% 0%, #1c0a11 0%, var(--bg) 68%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    overflow-x: hidden;
+  }
+
+  /* ---- PIN GATE (Close Friends Private Preview) ---- */
+  #pinGate {
+    position: fixed; inset: 0; z-index: 100;
+    background: radial-gradient(circle at 50% 35%, #220b12 0%, #090709 70%);
+    display: flex; align-items: center; justify-content: center;
+    padding: 20px;
+  }
+  .pin-card {
+    width: 100%; max-width: 340px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 28px 24px 24px;
+    text-align: center;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.75);
+  }
+  .pin-logo {
+    width: 72px; height: 72px; border-radius: 18px;
+    border: 2px solid var(--crimson);
+    margin: 0 auto 12px; display: block; object-fit: cover;
+  }
+  .pin-card h1 { font-size: 22px; font-weight: 700; letter-spacing: 0.4px; }
+  .pin-sub { font-size: 12px; color: var(--gold); margin: 4px 0 18px; }
+  .pin-dots { display: flex; justify-content: center; gap: 12px; margin-bottom: 14px; }
+  .pin-dot {
+    width: 14px; height: 14px; border-radius: 50%;
+    border: 2px solid var(--border); background: transparent;
+    transition: all 0.15s;
+  }
+  .pin-dot.filled { background: var(--gold); border-color: var(--gold); box-shadow: 0 0 10px rgba(245,158,11,0.6); }
+  .pin-err { height: 18px; font-size: 12px; color: #f87171; margin-bottom: 10px; }
+  .keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .kbtn {
+    height: 48px; border-radius: 12px;
+    border: 1px solid var(--border); background: var(--card);
+    color: var(--text); font-size: 18px; font-weight: 600;
+    cursor: pointer; transition: background 0.12s, transform 0.08s;
+  }
+  .kbtn:hover { background: #271b22; border-color: var(--crimson); }
+  .kbtn:active { transform: scale(0.95); background: var(--crimson); }
+  .kbtn.act { font-size: 14px; color: var(--gold); }
+
+  /* ---- MAIN HARDWARE BEZEL ---- */
+  #appWrap {
+    display: none; flex-direction: column; align-items: center; gap: 12px;
+    width: 100%; max-width: 900px;
+  }
+  .topbar {
+    width: 100%; max-width: 840px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px; padding: 8px 14px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand img { width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--crimson); }
+  .brand-t { font-size: 15px; font-weight: 700; }
+  .brand-s { font-size: 11px; color: var(--gold); }
+  .tb-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pill-btn {
+    background: var(--card); color: var(--text);
+    border: 1px solid var(--border); border-radius: 9px;
+    padding: 6px 11px; font-size: 12px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .pill-btn:hover { border-color: var(--crimson-hi); background: #261a20; }
+  .pill-btn.pwr:active { background: var(--crimson); }
+
+  /* Korvo-1 Device Frame */
+  .device-bezel {
+    position: relative;
+    background: linear-gradient(160deg, #1b151a 0%, #0d0a0d 100%);
+    border: 2px solid #352028;
+    border-radius: 22px;
+    padding: 16px 18px 14px;
+    box-shadow: 0 28px 70px rgba(0,0,0,0.85), inset 0 1px 0 rgba(255,255,255,0.06);
+    width: 100%; max-width: 840px;
+  }
+  .screen-wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 800 / 480;
+    background: #090709;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid #2c1820;
+  }
+  canvas#screen {
+    width: 100%; height: 100%; display: block;
+    cursor: default; touch-action: none;
+    image-rendering: auto;
+  }
+  /* Animated Kadikoy Bull Boot Splash Overlay */
+  #bootSplash {
+    position: absolute; inset: 0; z-index: 10;
+    background: #090709;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    transition: opacity 0.45s ease;
+  }
+  #bootSplash.hidden { opacity: 0; pointer-events: none; }
+  canvas#splashCanvas { width: 100%; height: 100%; display: block; }
+
+  /* Hardware Bezel Footer: Live WS2812 LED + Korvo-1 Label + Physical Power Button */
+  .bezel-foot {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-top: 10px; padding: 0 4px;
+    font-size: 11px; color: var(--muted);
+  }
+  .led-box { display: flex; align-items: center; gap: 8px; }
+  .ws-led {
+    width: 12px; height: 12px; border-radius: 50%;
+    background: #1c181b; border: 1px solid #44353c;
+    transition: background 0.15s, box-shadow 0.15s;
+  }
+  .tips {
+    max-width: 840px; width: 100%;
+    text-align: center; font-size: 12px; color: var(--muted);
+    line-height: 1.5;
+  }
+  .tips b { color: var(--gold); font-weight: 600; }
+
+  /* Changelog Modal */
+  #logModal {
+    display: none; position: fixed; inset: 0; z-index: 90;
+    background: rgba(0,0,0,0.72); align-items: center; justify-content: center; padding: 16px;
+  }
+  .log-card {
+    max-width: 520px; width: 100%; max-height: 80vh; overflow-y: auto;
+    background: var(--panel); border: 1px solid var(--crimson); border-radius: 16px; padding: 20px;
+  }
+  .log-card h2 { font-size: 18px; color: var(--gold); margin-bottom: 12px; }
+  .log-item { margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid #2b1a20; font-size: 13px; line-height: 1.5; }
+  .log-item b { color: var(--text); }
+</style>
+</head>
+<body>
+
+<!-- PRIVATE PREVIEW PIN GATE (Set ACCESS_PIN = "" in JS when opening publicly) -->
+<div id="pinGate">
+  <div class="pin-card">
+    <img class="pin-logo" src="hanos_head.jpg" alt="HanOS">
+    <h1>HanOS Live</h1>
+    <div class="pin-sub">ESP32-S31 Embedded Linux • Özel Önizleme</div>
+    <div class="pin-dots" id="pinDots">
+      <div class="pin-dot"></div><div class="pin-dot"></div>
+      <div class="pin-dot"></div><div class="pin-dot"></div>
+    </div>
+    <div class="pin-err" id="pinErr"></div>
+    <div class="keypad" id="keypad"></div>
+  </div>
+</div>
+
+<!-- MAIN KORVO-1 DEVICE VIEW -->
+<div id="appWrap">
+  <div class="topbar">
+    <div class="brand">
+      <img src="hanos_head.jpg" alt="HanOS">
+      <div>
+        <div class="brand-t">HanOS v2.3 <span style="color:var(--gold);font-weight:500;">Live WebAssembly</span></div>
+        <div class="brand-s">Gerçek C + LVGL 9.6.1 Masaüstü • ESP32-S31-Korvo-1</div>
+      </div>
+    </div>
+    <div class="tb-acts">
+      <button class="pill-btn pwr" id="btnHwPwr" title="Kısa bas: Güç Menüsü | 2.5 sn basılı tut: Yeniden Başlat">⏻ GPIO42 Güç</button>
+      <button class="pill-btn" id="btnReboot">↻ Yeniden Başlat</button>
+      <button class="pill-btn" id="btnFull">⛶ Tam Ekran</button>
+      <button class="pill-btn" id="btnLog">✦ Sürüm Notları</button>
+    </div>
+  </div>
+
+  <div class="device-bezel" id="bezel">
+    <div class="screen-wrap">
+      <canvas id="screen" width="800" height="480"></canvas>
+      <div id="bootSplash">
+        <canvas id="splashCanvas" width="800" height="480"></canvas>
+      </div>
+    </div>
+    <div class="bezel-foot">
+      <div class="led-box">
+        <div class="ws-led" id="wsLed"></div>
+        <span id="wsLedLbl">WS2812 GPIO37: Off (HanStore'dan HanLED kur!)</span>
+      </div>
+      <span>ESP32-S31-Korvo-1 • 800×480 RGB565 • Linux 7.3.9</span>
+    </div>
+  </div>
+
+  <div class="tips">
+    <b>İpuçları:</b> Masaüstüne veya görev çubuğuna <b>sağ tıkla</b> • İkonları <b>8×4 ızgarada sürükle-bırak</b> •
+    <b>Saat</b>'e tıklayıp Takvim'i, <b>Wi-Fi</b>'ye tıklayıp Hızlı Ağı aç • <b>HanStore</b>'dan <b>HanLED</b> indirip üstteki WS2812 LED'i yak!
+  </div>
+</div>
+
+<!-- CHANGELOG MODAL -->
+<div id="logModal">
+  <div class="log-card">
+    <h2>HanOS Sürüm Geçmişi</h2>
+    <div class="log-item"><b>v2.3 (Güncel) — Win11 Görev Çubuğu &amp; Flyout'lar:</b> Geniş Search hapı, renkli sabit ikonlar, sağ-alt Takvim &amp; Hızlı Wi-Fi açılır panelleri, görev çubuğu sağ tık menüsü, süreç sonlandırmalı Task Manager ve sıfır-OpenSSL yerli <code>hanfetch</code> ile 2.8 sn HanStore.</div>
+    <div class="log-item"><b>v2.2 — Gerçek OS Mimarisi:</b> Windows 11 sol sekmeli Sistem Ayarları (7 sekme), gerçek Linux çoklu kullanıcı hesapları &amp; Kilit Ekranı, fiziksel GPIO 42 güç butonu ve mağazada ayrı <code>HanLED</code> uygulaması.</div>
+    <div class="log-item"><b>v2.1 — Modern Başlat &amp; Çoklu Wi-Fi:</b> Sol-alt arama destekli Başlat Menüsü, görev çubuğuna sabitleme (Pin/Unpin), 16 ağa kadar kayıtlı Wi-Fi 6 yöneticisi ve tam 8×4 sürüklenebilir masaüstü.</div>
+    <div class="log-item"><b>v1.6–v2.0 — Silikon &amp; Ekosistem:</b> Özel Linux 7.3.9 kerneli, ESP32-S31 PPA 2D-DMA donanım hızlandırma (5.6×), SC101IOT DVP kamera sürücüsü, dinamik <code>dlopen</code> SDK v1, <code>HanStore</code>, <code>HanDesk</code> uzaktan masaüstü ve canlı Boğa açılış animasyonu.</div>
+    <div style="text-align:right;margin-top:12px;">
+      <button class="pill-btn" onclick="document.getElementById('logModal').style.display='none'">Kapat</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// Set to "" when you want to make HanOS-Web completely public without a PIN
+const ACCESS_PIN = "1923";
+
+let enteredPin = "";
+const pinGate = document.getElementById("pinGate");
+const appWrap = document.getElementById("appWrap");
+const pinDots = document.getElementById("pinDots").children;
+const pinErr  = document.getElementById("pinErr");
+
+function updatePinUI() {
+  for (let i = 0; i < 4; i++) {
+    pinDots[i].classList.toggle("filled", i < enteredPin.length);
+  }
+}
+
+function tryUnlock() {
+  if (enteredPin === ACCESS_PIN) {
+    sessionStorage.setItem("hanos_pin_ok", ACCESS_PIN);
+    pinGate.style.display = "none";
+    appWrap.style.display = "flex";
+    startHanOS();
+  } else {
+    pinErr.textContent = "Hatalı PIN, tekrar dene";
+    enteredPin = "";
+    updatePinUI();
+  }
+}
+
+function pushDigit(d) {
+  pinErr.textContent = "";
+  if (d === "C") { enteredPin = ""; updatePinUI(); return; }
+  if (d === "⌫") { enteredPin = enteredPin.slice(0, -1); updatePinUI(); return; }
+  if (enteredPin.length < 4) {
+    enteredPin += d;
+    updatePinUI();
+    if (enteredPin.length === 4) setTimeout(tryUnlock, 120);
+  }
+}
+
+const kp = document.getElementById("keypad");
+["1","2","3","4","5","6","7","8","9","C","0","⌫"].forEach(k => {
+  const b = document.createElement("button");
+  b.className = "kbtn" + ((k === "C" || k === "⌫") ? " act" : "");
+  b.textContent = k;
+  b.onclick = () => pushDigit(k);
+  kp.appendChild(b);
+});
+
+window.addEventListener("keydown", (e) => {
+  if (pinGate.style.display !== "none") {
+    if (e.key >= "0" && e.key <= "9") pushDigit(e.key);
+    else if (e.key === "Backspace") pushDigit("⌫");
+    else if (e.key === "Escape") pushDigit("C");
+  }
+});
+
+// ---- ANIMATED KADIKOY BULL BOOT SPLASH (Matches hanos_splashd on ESP32-S31) ----
+let splashRunning = false;
+let wasmBootReady = false;
+let splashStartMs = 0;
+const splashImg = new Image();
+splashImg.src = "hanos_logo.jpg";
+
+function runBootSplash(minDurationMs = 2800) {
+  const ov = document.getElementById("bootSplash");
+  const cv = document.getElementById("splashCanvas");
+  const ctx = cv.getContext("2d");
+  ov.classList.remove("hidden");
+  splashRunning = true;
+  splashStartMs = performance.now();
+
+  function frame(now) {
+    if (!splashRunning) return;
+    const elapsed = now - splashStartMs;
+    const t = (elapsed % 4800) / 4800;
+
+    // Velvet black background (#090709)
+    ctx.fillStyle = "#090709";
+    ctx.fillRect(0, 0, 800, 480);
+
+    // Subtle crimson outer card frame around Kadikoy Bull
+    const lx = 315, ly = 112, lw = 170, lh = 170;
+    ctx.strokeStyle = "rgba(185, 28, 28, 0.72)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(lx - 4, ly - 4, lw + 8, lh + 8, 28);
+    ctx.stroke();
+
+    if (splashImg.complete && splashImg.naturalWidth > 0) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(lx, ly, lw, lh, 24);
+      ctx.clip();
+      ctx.drawImage(splashImg, lx, ly, lw, lh);
+      ctx.restore();
+    }
+
+    // Phase 1 (0.00-0.46): Calm amber eye glow
+    const eyePhase = t < 0.46 ? Math.sin((t / 0.46) * Math.PI) : 0;
+    if (eyePhase > 0.02) {
+      const ex = lx + 56, ey = ly + 96;
+      const g = ctx.createRadialGradient(ex, ey, 1, ex, ey, 22);
+      g.addColorStop(0, `rgba(255, 210, 70, ${0.85 * eyePhase})`);
+      g.addColorStop(1, "rgba(255, 140, 20, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(ex, ey, 22, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Phase 2 (0.42-0.96): Calm fuller nostril steam puffs
+    if (t > 0.42 && t < 0.96) {
+      const sp = (t - 0.42) / 0.54;
+      for (let i = 0; i < 4; i++) {
+        const p = sp - i * 0.12;
+        if (p <= 0 || p >= 1) continue;
+        const alpha = Math.sin(p * Math.PI) * 0.36;
+        const sx = lx + 42 - p * 44 - i * 4;
+        const sy = ly + 114 + p * 18 - Math.sin(p * 3) * 5;
+        const sr = 8 + p * 22;
+        const sg = ctx.createRadialGradient(sx, sy, 2, sx, sy, sr);
+        sg.addColorStop(0, `rgba(225, 220, 232, ${alpha})`);
+        sg.addColorStop(1, "rgba(180, 175, 195, 0)");
+        ctx.fillStyle = sg;
+        ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    // HanOS Title & Subtitle
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "700 32px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("HanOS", 400, 330);
+
+    ctx.fillStyle = "#f59e0b";
+    ctx.font = "600 14px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+    ctx.fillText("Embedded Linux 7.3.9  •  ESP32-S31 RISC-V", 400, 356);
+
+    // Bottom crimson-gold sweeping bar
+    const bx = 250, by = 384, bw = 300, bh = 6;
+    ctx.fillStyle = "#1c1317";
+    ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 3); ctx.fill();
+    const prog = (elapsed % 1600) / 1600;
+    const sw = 100;
+    const sx = bx + prog * (bw - sw);
+    const bg = ctx.createLinearGradient(sx, 0, sx + sw, 0);
+    bg.addColorStop(0, "#991b1b");
+    bg.addColorStop(0.5, "#f59e0b");
+    bg.addColorStop(1, "#dc2626");
+    ctx.fillStyle = bg;
+    ctx.beginPath(); ctx.roundRect(sx, by, sw, bh, 3); ctx.fill();
+
+    if (wasmBootReady && elapsed >= minDurationMs) {
+      splashRunning = false;
+      ov.classList.add("hidden");
+      return;
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+// ---- LIVE WS2812 BEZEL LED (Driven directly by HanLED in WASM!) ----
+let ledTrigTimer = null;
+window.hanosSetLed = function(r, g, b, trig) {
+  const el = document.getElementById("wsLed");
+  const lb = document.getElementById("wsLedLbl");
+  if (ledTrigTimer) { clearInterval(ledTrigTimer); ledTrigTimer = null; }
+  const paint = (rr, gg, bb) => {
+    if ((rr | gg | bb) === 0) {
+      el.style.background = "#1c181b";
+      el.style.boxShadow = "none";
+    } else {
+      el.style.background = `rgb(${rr},${gg},${bb})`;
+      el.style.boxShadow = `0 0 14px rgba(${rr},${gg},${bb},0.95), 0 0 26px rgba(${rr},${gg},${bb},0.55)`;
+    }
+  };
+  if (trig && trig !== "none") {
+    let phase = 0;
+    lb.textContent = `WS2812 GPIO37: Trigger (${trig})`;
+    ledTrigTimer = setInterval(() => {
+      phase = (phase + 1) % 6;
+      const on = (trig === "heartbeat") ? (phase === 0 || phase === 2) : (phase % 2 === 0);
+      paint(on ? r : 0, on ? g : 0, on ? b : 0);
+    }, trig === "heartbeat" ? 180 : 350);
+  } else {
+    paint(r, g, b);
+    lb.textContent = (r | g | b) ? `WS2812 GPIO37: RGB(${r}, ${g}, ${b})` : "WS2812 GPIO37: Off";
+  }
+};
+
+window.hanosReboot = function() {
+  runBootSplash(2400);
+};
+window.hanosPowerOff = function() {
+  runBootSplash(9999999);
+};
+
+// ---- WASM LOADER & 60 FPS CANVAS BLIT + INPUT BRIDGE ----
+let hanosStarted = false;
+window.Module = {
+  locateFile: (p) => p,
+  onRuntimeInitialized: () => {}
+};
+
+window.hanosReady = function() {
+  wasmBootReady = true;
+  const cv = document.getElementById("screen");
+  const ctx = cv.getContext("2d");
+  const imgData = ctx.createImageData(800, 480);
+
+  const getFb = Module._hanos_web_get_fb;
+  const consumeDirty = Module._hanos_web_consume_dirty;
+  const ptrFn = Module._hanos_web_pointer;
+  const rclkFn = Module._hanos_web_right_click;
+  const whlFn = Module._hanos_web_wheel;
+  const keyFn = Module._hanos_web_key;
+  const hwBtnFn = Module._hanos_web_hw_btn;
+
+  function toCoords(clientX, clientY) {
+    const r = cv.getBoundingClientRect();
+    const x = Math.round(((clientX - r.left) / r.width) * 800);
+    const y = Math.round(((clientY - r.top) / r.height) * 480);
+    return [Math.max(0, Math.min(799, x)), Math.max(0, Math.min(479, y))];
+  }
+
+  let isDown = false;
+  cv.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    const [x, y] = toCoords(e.clientX, e.clientY);
+    rclkFn(x, y);
+  });
+  cv.addEventListener("mousedown", (e) => {
+    if (e.button === 2) return;
+    isDown = true;
+    const [x, y] = toCoords(e.clientX, e.clientY);
+    ptrFn(x, y, 1, 1);
+  });
+  window.addEventListener("mousemove", (e) => {
+    const [x, y] = toCoords(e.clientX, e.clientY);
+    ptrFn(x, y, isDown ? 1 : 0, 1);
+  });
+  window.addEventListener("mouseup", (e) => {
+    if (!isDown) return;
+    isDown = false;
+    const [x, y] = toCoords(e.clientX, e.clientY);
+    ptrFn(x, y, 0, 1);
+  });
+  cv.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const [x, y] = toCoords(e.clientX, e.clientY);
+    whlFn(x, y, e.deltaY < 0 ? 1 : -1);
+  }, { passive: false });
+
+  cv.addEventListener("touchstart", (e) => {
+    e.preventDefault();
+    const t = e.touches[0];
+    const [x, y] = toCoords(t.clientX, t.clientY);
+    ptrFn(x, y, 1, 0);
+  }, { passive: false });
+  cv.addEventListener("touchmove", (e) => {
+    e.preventDefault();
+    const t = e.touches[0];
+    const [x, y] = toCoords(t.clientX, t.clientY);
+    ptrFn(x, y, 1, 0);
+  }, { passive: false });
+  cv.addEventListener("touchend", (e) => {
+    e.preventDefault();
+    const t = e.changedTouches[0];
+    const [x, y] = toCoords(t.clientX, t.clientY);
+    ptrFn(x, y, 0, 0);
+  }, { passive: false });
+
+  window.addEventListener("keydown", (e) => {
+    if (pinGate.style.display !== "none") return;
+    if (document.getElementById("logModal").style.display === "flex") return;
+    if (e.key === "Backspace") { e.preventDefault(); keyFn(8); }
+    else if (e.key === "Enter") { e.preventDefault(); keyFn(10); }
+    else if (e.key === "Escape") { e.preventDefault(); keyFn(27); }
+    else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      keyFn(e.key.charCodeAt(0));
+    }
+  });
+
+  // Physical Korvo-1 GPIO 42 Power Button on bezel
+  const pwrBtn = document.getElementById("btnHwPwr");
+  pwrBtn.onmousedown = pwrBtn.ontouchstart = () => hwBtnFn(1);
+  pwrBtn.onmouseup = pwrBtn.onmouseleave = pwrBtn.ontouchend = () => hwBtnFn(0);
+
+  function blitLoop() {
+    if (consumeDirty()) {
+      const ptr = getFb();
+      const src = new Uint8ClampedArray(Module.HEAPU8.buffer, ptr, 800 * 480 * 4);
+      imgData.data.set(src);
+      ctx.putImageData(imgData, 0, 0);
+    }
+    requestAnimationFrame(blitLoop);
+  }
+  requestAnimationFrame(blitLoop);
+};
+
+function startHanOS() {
+  if (hanosStarted) return;
+  hanosStarted = true;
+  runBootSplash(2600);
+  const s = document.createElement("script");
+  s.src = "hanos.js";
+  document.body.appendChild(s);
+}
+
+document.getElementById("btnReboot").onclick = () => runBootSplash(2200);
+document.getElementById("btnLog").onclick = () => { document.getElementById("logModal").style.display = "flex"; };
+document.getElementById("btnFull").onclick = () => {
+  const el = document.getElementById("bezel");
+  if (!document.fullscreenElement) el.requestFullscreen?.();
+  else document.exitFullscreen?.();
+};
+
+// Auto-bypass if ACCESS_PIN is empty or already unlocked in this session
+if (!ACCESS_PIN || sessionStorage.getItem("hanos_pin_ok") === ACCESS_PIN) {
+  pinGate.style.display = "none";
+  appWrap.style.display = "flex";
+  startHanOS();
+}
+</script>
+</body>
+</html>
