@@ -1,0 +1,1081 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HanOS — ESP32-S31 Embedded Linux Desktop OS</title>
+<link rel="icon" type="image/jpeg" href="hanos_head.jpg">
+<style>
+  :root {
+    --bg: #080608;
+    --bg-2: #0f0a0e;
+    --panel: #140e12;
+    --card: #1c1419;
+    --card-hi: #271a21;
+    --border: #3f222c;
+    --crimson: #b91c1c;
+    --crimson-hi: #dc2626;
+    --crimson-glow: rgba(220, 38, 38, 0.35);
+    --gold: #f59e0b;
+    --cyan: #38bdf8;
+    --green: #22c55e;
+    --text: #f8fafc;
+    --muted: #a1a1aa;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    min-height: 100vh;
+    background:
+      radial-gradient(900px 420px at 50% -80px, rgba(185, 28, 28, 0.20), transparent 65%),
+      radial-gradient(640px 360px at 90% 20%, rgba(245, 158, 11, 0.07), transparent 60%),
+      var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px 20px 56px;
+    overflow-x: hidden;
+  }
+  a { color: var(--cyan); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code {
+    background: rgba(185, 28, 28, 0.16);
+    border: 1px solid rgba(185, 28, 28, 0.35);
+    color: #fca5a5;
+    padding: 1px 6px;
+    border-radius: 6px;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 0.88em;
+  }
+
+  /* ---- MAIN SHELL ---- */
+  #appWrap {
+    width: 100%;
+    max-width: 1160px;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+
+  /* ---- TOP NAVBAR ---- */
+  .navbar {
+    position: sticky; top: 12px; z-index: 40;
+    width: 100%;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 12px; padding: 11px 18px;
+    background: rgba(20, 14, 18, 0.86);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  }
+  .brand { display: flex; align-items: center; gap: 11px; cursor: pointer; }
+  .brand img {
+    width: 36px; height: 36px; border-radius: 10px;
+    border: 1.5px solid var(--crimson-hi);
+    box-shadow: 0 0 14px var(--crimson-glow);
+    object-fit: cover;
+  }
+  .brand-t { font-size: 17px; font-weight: 800; letter-spacing: 0.3px; }
+  .brand-ver {
+    display: inline-block; margin-left: 6px; padding: 2px 7px;
+    font-size: 11px; font-weight: 700; color: var(--gold);
+    background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.35);
+    border-radius: 999px; vertical-align: middle;
+  }
+  .brand-s { font-size: 11px; color: var(--muted); }
+
+  .nav-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .nav-tabs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .nav-tab {
+    background: transparent; color: var(--muted);
+    border: 1px solid transparent; border-radius: 10px;
+    padding: 8px 15px; font-size: 13px; font-weight: 600; cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .nav-tab:hover { color: var(--text); background: var(--card); border-color: var(--border); }
+  .nav-tab.active {
+    color: var(--text); background: var(--crimson); border-color: var(--crimson-hi);
+    box-shadow: 0 6px 20px var(--crimson-glow);
+  }
+  .lang-btn {
+    background: var(--card); color: var(--gold);
+    border: 1px solid var(--border); border-radius: 10px;
+    padding: 8px 12px; font-size: 12px; font-weight: 700; cursor: pointer;
+    letter-spacing: 0.5px; transition: all 0.15s;
+  }
+  .lang-btn:hover { border-color: var(--crimson-hi); background: var(--card-hi); }
+
+  .tab-view { display: none; width: 100%; flex-direction: column; gap: 22px; }
+  .tab-view.active { display: flex; }
+
+  /* ---- BUTTONS ---- */
+  .acts { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .btn {
+    background: var(--card); color: var(--text);
+    border: 1px solid var(--border); border-radius: 11px;
+    padding: 10px 18px; font-size: 13.5px; font-weight: 600; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 8px;
+    transition: all 0.16s ease; text-decoration: none;
+  }
+  .btn:hover { border-color: var(--crimson-hi); background: var(--card-hi); text-decoration: none; transform: translateY(-1px); }
+  .btn.primary {
+    background: linear-gradient(135deg, #dc2626 0%, #991b1b 100%);
+    border-color: #ef4444;
+    box-shadow: 0 8px 24px rgba(185, 28, 28, 0.42);
+  }
+  .btn.primary:hover { filter: brightness(1.1); }
+  .btn.gold {
+    background: rgba(245, 158, 11, 0.14);
+    border-color: rgba(245, 158, 11, 0.45);
+    color: #fcd34d;
+  }
+  .btn.gold:hover { background: rgba(245, 158, 11, 0.24); }
+  .btn.sm { padding: 7px 13px; font-size: 12.5px; border-radius: 9px; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+  /* ---- HERO (ANA SAYFA) ---- */
+  .hero {
+    position: relative; overflow: hidden;
+    background: linear-gradient(145deg, #170f14 0%, #0d080b 65%, #190d11 100%);
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    padding: 36px 34px;
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 28px;
+    align-items: center;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+  }
+  .hero::after {
+    content: ""; position: absolute; right: -80px; top: -80px;
+    width: 320px; height: 320px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(220, 38, 38, 0.22), transparent 70%);
+    pointer-events: none;
+  }
+  @media (max-width: 860px) { .hero { grid-template-columns: 1fr; padding: 24px 20px; } }
+  .hero-kicker {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 5px 12px; border-radius: 999px;
+    background: rgba(185, 28, 28, 0.18); border: 1px solid rgba(220, 38, 38, 0.45);
+    color: #fca5a5; font-size: 12px; font-weight: 700; letter-spacing: 0.3px;
+    margin-bottom: 14px;
+  }
+  .hero h1 {
+    font-size: clamp(28px, 3.6vw, 44px);
+    line-height: 1.12;
+    font-weight: 850;
+    letter-spacing: -0.6px;
+    margin-bottom: 14px;
+  }
+  .hero h1 span {
+    background: linear-gradient(90deg, #f87171, #f59e0b);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .hero p {
+    font-size: 15px; color: #cbd5e1; line-height: 1.65;
+    margin-bottom: 20px; max-width: 580px;
+  }
+  .hero-preview {
+    position: relative; z-index: 2;
+    background: #090709;
+    border: 2px solid #452730;
+    border-radius: 16px;
+    padding: 8px;
+    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.8), 0 0 28px rgba(185, 28, 28, 0.22);
+  }
+  .hero-preview img {
+    width: 100%; border-radius: 10px; display: block;
+    cursor: zoom-in;
+  }
+  .hero-preview-cap {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 6px 2px; font-size: 11.5px; color: var(--muted);
+  }
+  .hero-preview-cap b { color: var(--gold); }
+
+  /* ---- METRIC STRIP ---- */
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 12px;
+  }
+  .stat {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 16px; padding: 16px 18px;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .stat-v { font-size: 21px; font-weight: 800; color: var(--text); }
+  .stat-v span { color: var(--crimson-hi); }
+  .stat-l { font-size: 12px; color: var(--muted); }
+
+  /* ---- SECTION HEADERS ---- */
+  .sec-hdr {
+    display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
+    gap: 8px; margin-top: 6px;
+  }
+  .sec-hdr h2 { font-size: 22px; font-weight: 800; letter-spacing: -0.3px; }
+  .sec-hdr p { font-size: 13.5px; color: var(--muted); }
+
+  /* ---- FEATURE CARDS ---- */
+  .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 16px; padding: 20px;
+    transition: border-color 0.16s, transform 0.16s;
+  }
+  .card:hover { border-color: var(--crimson-hi); transform: translateY(-2px); }
+  .card-tag {
+    display: inline-block; font-size: 11px; font-weight: 700;
+    color: var(--gold); background: rgba(245, 158, 11, 0.12);
+    border: 1px solid rgba(245, 158, 11, 0.3);
+    padding: 3px 9px; border-radius: 999px; margin-bottom: 10px;
+  }
+  .card h3 { font-size: 16px; margin-bottom: 8px; color: var(--text); }
+  .card p { font-size: 13.5px; color: var(--muted); line-height: 1.6; }
+
+  /* ---- SCREENSHOT GALLERY ---- */
+  .gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 14px;
+  }
+  .shot {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 16px; overflow: hidden; cursor: zoom-in;
+    transition: border-color 0.16s, transform 0.16s;
+  }
+  .shot:hover { border-color: var(--crimson-hi); transform: translateY(-3px); }
+  .shot img { width: 100%; aspect-ratio: 800 / 480; object-fit: cover; display: block; background: #090709; }
+  .shot-cap { padding: 10px 14px; font-size: 12.5px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+  .shot-cap b { color: var(--text); font-weight: 600; }
+
+  /* ---- LIGHTBOX ---- */
+  #lightbox {
+    position: fixed; inset: 0; z-index: 200;
+    background: rgba(5, 3, 5, 0.92);
+    display: none; align-items: center; justify-content: center;
+    padding: 24px; cursor: zoom-out;
+  }
+  #lightbox.open { display: flex; }
+  #lightbox img {
+    max-width: 96vw; max-height: 88vh;
+    border-radius: 14px; border: 2px solid var(--crimson-hi);
+    box-shadow: 0 30px 90px rgba(0, 0, 0, 0.9);
+  }
+
+  /* ---- ROADMAP ---- */
+  .roadmap {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 18px; padding: 22px 24px;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px;
+  }
+  .rm-item {
+    background: var(--card); border: 1px solid #2e1a21;
+    border-left: 3px solid var(--crimson-hi);
+    border-radius: 12px; padding: 14px 16px;
+  }
+  .rm-item h4 { font-size: 14px; color: var(--text); margin-bottom: 5px; }
+  .rm-item p { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+
+  /* ---- SIMULATOR TAB ---- */
+  .sim-shell { width: 100%; max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  .sim-bar {
+    width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px;
+  }
+  .sim-badge { font-size: 13px; color: var(--muted); }
+  .sim-badge b { color: var(--gold); }
+  .device-bezel {
+    position: relative;
+    background: linear-gradient(160deg, #1b151a 0%, #0d0a0d 100%);
+    border: 2px solid #3f222c;
+    border-radius: 22px;
+    padding: 16px 18px 14px;
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    width: 100%;
+  }
+  .screen-wrap {
+    position: relative; width: 100%; aspect-ratio: 800 / 480;
+    background: #090709; border-radius: 10px; overflow: hidden;
+    border: 1px solid #2c1820;
+  }
+  canvas#screen { width: 100%; height: 100%; display: block; cursor: default; touch-action: none; }
+  #bootSplash {
+    position: absolute; inset: 0; z-index: 10; background: #090709;
+    display: flex; align-items: center; justify-content: center;
+    transition: opacity 0.45s ease;
+  }
+  #bootSplash.hidden { opacity: 0; pointer-events: none; }
+  canvas#splashCanvas { width: 100%; height: 100%; display: block; }
+  .bezel-foot {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+    margin-top: 10px; padding: 0 4px; font-size: 11.5px; color: var(--muted);
+  }
+  .led-box { display: flex; align-items: center; gap: 8px; }
+  .ws-led {
+    width: 12px; height: 12px; border-radius: 50%;
+    background: #1c181b; border: 1px solid #44353c;
+    transition: background 0.15s, box-shadow 0.15s;
+  }
+  .tips { text-align: center; font-size: 12.5px; color: var(--muted); line-height: 1.6; }
+  .tips b { color: var(--gold); }
+
+  /* ---- INSTALL / WEB FLASHER TAB ---- */
+  .install-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+  .step-card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 18px; padding: 24px;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .step-num {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 30px; height: 30px; border-radius: 10px;
+    background: var(--crimson); color: #fff; font-weight: 800; font-size: 14px;
+    margin-right: 10px;
+  }
+  .step-card h3 { font-size: 18px; display: flex; align-items: center; }
+  .step-card p, .step-card li { font-size: 13.5px; color: var(--muted); line-height: 1.6; }
+  .step-card ol { padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+  .step-card li b { color: var(--text); }
+  .prog-wrap {
+    width: 100%; height: 10px; background: var(--card);
+    border-radius: 999px; overflow: hidden; border: 1px solid var(--border);
+  }
+  .prog-bar {
+    width: 0%; height: 100%;
+    background: linear-gradient(90deg, #991b1b, #dc2626, #f59e0b);
+    transition: width 0.2s ease;
+  }
+  .term-log {
+    background: #080607; border: 1px solid #2c1a21; border-radius: 12px;
+    padding: 12px 14px; height: 150px; overflow-y: auto;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 12px; color: #d4d4d8; white-space: pre-wrap; line-height: 1.45;
+  }
+  .warn-box {
+    background: rgba(245, 158, 11, 0.1);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    border-radius: 12px; padding: 12px 14px;
+    font-size: 12.5px; color: #fde68a; line-height: 1.5;
+  }
+  table.addr-tbl {
+    width: 100%; border-collapse: collapse; font-size: 12.5px;
+    background: var(--card); border-radius: 10px; overflow: hidden;
+  }
+  table.addr-tbl th, table.addr-tbl td {
+    padding: 8px 12px; text-align: left; border-bottom: 1px solid #2d1b22;
+  }
+  table.addr-tbl th { color: var(--gold); font-weight: 700; }
+  table.addr-tbl tr:last-child td { border-bottom: none; }
+
+  footer {
+    width: 100%; margin-top: 12px; padding-top: 18px;
+    border-top: 1px solid #2a181f;
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+    font-size: 12.5px; color: var(--muted);
+  }
+</style>
+</head>
+<body>
+
+<div id="appWrap">
+  <!-- TOP NAVIGATION -->
+  <nav class="navbar">
+    <div class="brand" onclick="switchTab('home')">
+      <img src="hanos_head.jpg" alt="HanOS">
+      <div>
+        <div class="brand-t">HanOS <span class="brand-ver">v2.17.2</span></div>
+        <div class="brand-s">ESP32-S31-Korvo-1 • Embedded Linux 7.3.9</div>
+      </div>
+    </div>
+    <div class="nav-right">
+      <div class="nav-tabs">
+        <button class="nav-tab active" id="tab-home" onclick="switchTab('home')" data-tr="✦ Ana Sayfa" data-en="✦ Home">✦ Ana Sayfa</button>
+        <button class="nav-tab" id="tab-sim" onclick="switchTab('sim')" data-tr="▶ Simülatör" data-en="▶ Simulator">▶ Simülatör</button>
+        <button class="nav-tab" id="tab-flash" onclick="switchTab('flash')" data-tr="⚡ Yükleme" data-en="⚡ Install">⚡ Yükleme</button>
+      </div>
+      <button class="lang-btn" id="btnLang" onclick="toggleLang()">EN</button>
+    </div>
+  </nav>
+
+  <!-- ==================== TAB 1: ANA SAYFA (SHOWCASE HERO) ==================== -->
+  <section class="tab-view active" id="view-home">
+    <div class="hero">
+      <div>
+        <div class="hero-kicker" data-tr="🔥 ESP32-S31 Üzerinde Gerçek Linux 7.3.9 Masaüstü" data-en="🔥 Real Linux 7.3.9 Desktop on ESP32-S31">🔥 ESP32-S31 Üzerinde Gerçek Linux 7.3.9 Masaüstü</div>
+        <h1 data-tr="Mikrodenetleyicide <span>Gerçek Masaüstü</span> İşletim Sistemi." data-en="A <span>Real Desktop OS</span> on a Microcontroller.">Mikrodenetleyicide <span>Gerçek Masaüstü</span> İşletim Sistemi.</h1>
+        <p data-tr="HanOS; Espressif ESP32-S31-Korvo-1 (Çift Çekirdek RISC-V 320 MHz, 16 MB Octal PSRAM) üzerinde sıfırdan yazılmış 3 Linux çekirdek sürücüsü, PPA 2D-DMA donanım hızlandırma, Wi-Fi 6 + Bluetooth 5.4 ses ve dinamik uygulama mağazasıyla çalışan tam teşekküllü grafik işletim sistemidir."
+           data-en="HanOS is a full graphical desktop OS running real Linux 7.3.9 (RISC-V Sv32 MMU) on Espressif ESP32-S31-Korvo-1 — featuring 3 custom kernel drivers, PPA 2D-DMA hardware acceleration, Wi-Fi 6, Bluetooth 5.4 A2DP audio, and a live dynamic app store.">
+          HanOS; Espressif ESP32-S31-Korvo-1 (Çift Çekirdek RISC-V 320 MHz, 16 MB Octal PSRAM) üzerinde sıfırdan yazılmış 3 Linux çekirdek sürücüsü, PPA 2D-DMA donanım hızlandırma, Wi-Fi 6 + Bluetooth 5.4 ses ve dinamik uygulama mağazasıyla çalışan tam teşekküllü grafik işletim sistemidir.
+        </p>
+        <div class="acts">
+          <button class="btn primary" onclick="switchTab('sim')" data-tr="▶ Tarayıcıda Canlı Dene" data-en="▶ Try Live Simulator">▶ Tarayıcıda Canlı Dene</button>
+          <button class="btn gold" onclick="switchTab('flash')" data-tr="⚡ Kartına Yükle (2 Adım)" data-en="⚡ Install on Board (2 Steps)">⚡ Kartına Yükle (2 Adım)</button>
+          <a class="btn" href="https://github.com/alihankaradag/HanOS-Releases" target="_blank" rel="noopener">GitHub Releases ↗</a>
+        </div>
+      </div>
+
+      <div class="hero-preview">
+        <img src="img/fresh_desktop.png" alt="HanOS Clean Fresh Install Desktop" onclick="openLightbox(this.src)">
+        <div class="hero-preview-cap">
+          <span data-tr="Sıfır Kurulum — Gerçek ESP32-S31 800×480 Ekran" data-en="Fresh Install — Real ESP32-S31 800×480 Screen">Sıfır Kurulum — Gerçek ESP32-S31 800×480 Ekran</span>
+          <b>LVGL 9.6.1 + Linux 7.3.9</b>
+        </div>
+      </div>
+    </div>
+
+    <!-- KEY METRICS -->
+    <div class="stats">
+      <div class="stat">
+        <div class="stat-v">Linux <span>7.3.9</span></div>
+        <div class="stat-l" data-tr="RISC-V Sv32 MMU • 10 MB RAM" data-en="RISC-V Sv32 MMU • 10 MB RAM">RISC-V Sv32 MMU • 10 MB RAM</div>
+      </div>
+      <div class="stat">
+        <div class="stat-v"><span>5.6×</span> PPA 2D</div>
+        <div class="stat-l" data-tr="Özel 2D-DMA Donanım Hızlandırma" data-en="Custom 2D-DMA Hardware Accel">Özel 2D-DMA Donanım Hızlandırma</div>
+      </div>
+      <div class="stat">
+        <div class="stat-v"><span>0.35</span> sn</div>
+        <div class="stat-l" data-tr="Hart 0 Anlık Açılış Ekranı" data-en="Hart 0 Instant Boot Splash">Hart 0 Anlık Açılış Ekranı</div>
+      </div>
+      <div class="stat">
+        <div class="stat-v">Wi-Fi <span>6</span> + BT <span>5.4</span></div>
+        <div class="stat-l" data-tr="A2DP Hoparlör + QR Dosya Paylaşımı" data-en="A2DP Audio + QR File Drop">A2DP Hoparlör + QR Dosya Paylaşımı</div>
+      </div>
+      <div class="stat">
+        <div class="stat-v"><span>dlopen</span> SDK</div>
+        <div class="stat-l" data-tr="Canlı .so Eklenti Mağazası &amp; OTA" data-en="Live .so Plugin Store &amp; OTA">Canlı .so Eklenti Mağazası &amp; OTA</div>
+      </div>
+    </div>
+
+    <!-- ENGINEERING BREAKTHROUGHS -->
+    <div class="sec-hdr">
+      <h2 data-tr="⚡ Devrim Niteliğindeki Mühendislik" data-en="⚡ Engineering Breakthroughs">⚡ Devrim Niteliğindeki Mühendislik</h2>
+      <p data-tr="Yalnızca 10 MB kullanılabilir Linux RAM'i içinde sıfırdan inşa edildi." data-en="Engineered from the silicon up inside just 10 MB of usable Linux RAM.">Yalnızca 10 MB kullanılabilir Linux RAM'i içinde sıfırdan inşa edildi.</p>
+    </div>
+    <div class="grid-3">
+      <div class="card">
+        <span class="card-tag">hanos_ppa.ko + JPEG</span>
+        <h3 data-tr="PPA 2D/SRM &amp; Donanım JPEG Motoru" data-en="PPA 2D/SRM &amp; Hardware JPEG Engine">PPA 2D/SRM &amp; Donanım JPEG Motoru</h3>
+        <p data-tr="ESP32-S31'in 2D-DMA, Pixel Processing Accelerator (PPA SRM) ve donanım JPEG çözücüsü için sıfırdan yazılmış Linux çekirdek sürücüsü. Masaüstü çizimlerini 5.6× hızlandırır, DOOM/NES oyunlarını ve .avi videoları sıfır CPU yüküyle 800×480 tam ekrana ölçekler."
+           data-en="Custom Linux kernel driver for ESP32-S31's 2D-DMA, PPA SRM scaler, and hardware JPEG decoder — 5.6× faster desktop blits, hardware MJPEG video decoding, and zero-CPU 800×480 fullscreen scaling for DOOM &amp; NES.">
+          ESP32-S31'in 2D-DMA, Pixel Processing Accelerator (PPA SRM) ve donanım JPEG çözücüsü için sıfırdan yazılmış Linux çekirdek sürücüsü. Masaüstü çizimlerini 5.6× hızlandırır, DOOM/NES oyunlarını ve .avi videoları sıfır CPU yüküyle 800×480 tam ekrana ölçekler.
+        </p>
+      </div>
+      <div class="card">
+        <span class="card-tag">hanos_audio.ko</span>
+        <h3 data-tr="I2S0 + AHB-DMA + ES8389 &amp; BT A2DP" data-en="I2S0 + AHB-DMA + ES8389 &amp; BT A2DP">I2S0 + AHB-DMA + ES8389 &amp; BT A2DP</h3>
+        <p data-tr="Sıfır ALSA şişkinliğiyle doğrudan I2S0 + AHB-DMA + ES8389 DAC ses motoru, kart altındaki 4 fiziksel buton için SAR ADC1 okuyucu ve Bluetooth 5.4 hoparlör bağlanınca otomatik ses geçişi (Auto-Switch)."
+           data-en="Zero-bloat I2S0 + AHB-DMA + ES8389 DAC driver, GPIO42 SAR ADC1 physical button reader, and seamless Bluetooth 5.4 A2DP speaker auto-switching.">
+          Sıfır ALSA şişkinliğiyle doğrudan I2S0 + AHB-DMA + ES8389 DAC ses motoru, kart altındaki 4 fiziksel buton için SAR ADC1 okuyucu ve Bluetooth 5.4 hoparlör bağlanınca otomatik ses geçişi (Auto-Switch).
+        </p>
+      </div>
+      <div class="card">
+        <span class="card-tag">hanos_cam.ko</span>
+        <h3 data-tr="Canlı Kamera &amp; QR Wi-Fi Tarayıcı" data-en="Live Camera &amp; Wi-Fi QR Scanner">Canlı Kamera &amp; QR Wi-Fi Tarayıcı</h3>
+        <p data-tr="Özel kamera çekirdek sürücüsüyle canlı önizleme, fotoğraf çekimi ve kamerayı telefonun Wi-Fi QR koduna tutarak tek saniyede karmaşık ağ parolalarına otomatik bağlanma."
+           data-en="Custom camera kernel driver powering live capture, photo gallery, and instant Wi-Fi connection by scanning any phone's Wi-Fi QR code.">
+          Özel kamera çekirdek sürücüsüyle canlı önizleme, fotoğraf çekimi ve kamerayı telefonun Wi-Fi QR koduna tutarak tek saniyede karmaşık ağ parolalarına otomatik bağlanma.
+        </p>
+      </div>
+      <div class="card">
+        <span class="card-tag">HanOS SDK v1</span>
+        <h3 data-tr="Dinamik .so Eklenti Mağazası &amp; Oyunlar" data-en="Dynamic .so App Store &amp; Native Games">Dinamik .so Eklenti Mağazası &amp; Oyunlar</h3>
+        <p data-tr="HanStore üzerinden tek tıkla indirilen yerel RISC-V uygulamaları: tam ekran DOOM (klavye + fare + Xbox twin-stick), 60 FPS 2 kişilik NES emülatörü, Minesweeper, Tetris, RemoteDesk, LED Control ve I2C Scan."
+           data-en="One-click native RISC-V apps from HanStore: fullscreen DOOM (keyboard + mouse + Xbox twin-stick), 60 FPS 2-player NES emulator, Minesweeper, Tetris, RemoteDesk, LED Control, and I2C Scan.">
+          HanStore üzerinden tek tıkla indirilen yerel RISC-V uygulamaları: tam ekran DOOM (klavye + fare + Xbox twin-stick), 60 FPS 2 kişilik NES emülatörü, Minesweeper, Tetris, RemoteDesk, LED Control ve I2C Scan.
+        </p>
+      </div>
+      <div class="card">
+        <span class="card-tag">HanOS UX</span>
+        <h3 data-tr="Obsidyen + Bordo Masaüstü &amp; Medya" data-en="Obsidian + Crimson Desktop &amp; Media">Obsidyen + Bordo Masaüstü &amp; Medya</h3>
+        <p data-tr="Kompakt Hızlı Ayarlar (Sistem Tepsisi), masaüstü/Dosyalar sağ tık menüleri, QR Ağ Paylaşımı, 5 özel 800×480 BMP duvar kağıdı, 3 modlu donanım hızlandırmalı Medya Oynatıcı (MP3/WAV/AVI + gerçek 800×480 tam ekran) ve çift dilli TR/EN arayüz."
+           data-en="Compact Quick Settings tray, Desktop &amp; Files right-click menus, QR Network Drop, 5 bespoke 800×480 BMP wallpapers, hardware-accelerated 3-mode Media Player (MP3/WAV/AVI + true fullscreen), and live TR/EN localization.">
+          Kompakt Hızlı Ayarlar (Sistem Tepsisi), masaüstü/Dosyalar sağ tık menüleri, QR Ağ Paylaşımı, 5 özel 800×480 BMP duvar kağıdı, 3 modlu donanım hızlandırmalı Medya Oynatıcı (MP3/WAV/AVI + gerçek 800×480 tam ekran) ve çift dilli TR/EN arayüz.
+        </p>
+      </div>
+      <div class="card">
+        <span class="card-tag">OTA + Rollback</span>
+        <h3 data-tr="SHA-256 Korumalı Kablosuz Güncelleme" data-en="SHA-256 Verified Wireless OTA">SHA-256 Korumalı Kablosuz Güncelleme</h3>
+        <p data-tr="Sıfır OpenSSL yüküyle yerli Zig <code>hanfetch</code> motoru üzerinden Ayarlar → Güncellemeler ile Wi-Fi'dan tek tıkla OS güncellemesi ve çökme anında otomatik eski sürüme dönüş (rollback) koruması."
+           data-en="One-click Wi-Fi OS updates via Settings → Updates using our zero-OpenSSL Zig fetcher, complete with SHA-256 verification and automatic crash rollback.">
+          Sıfır OpenSSL yüküyle yerli Zig <code>hanfetch</code> motoru üzerinden Ayarlar → Güncellemeler ile Wi-Fi'dan tek tıkla OS güncellemesi ve çökme anında otomatik eski sürüme dönüş (rollback) koruması.
+        </p>
+      </div>
+    </div>
+
+    <!-- REAL HARDWARE SCREENSHOT GALLERY -->
+    <div class="sec-hdr">
+      <h2 data-tr="📸 Gerçek Donanım Ekran Görüntüleri" data-en="📸 Real Hardware Screenshots">📸 Gerçek Donanım Ekran Görüntüleri</h2>
+      <p data-tr="Tamamı ESP32-S31-Korvo-1 ekranından (/dev/fb0) birebir yakalanmıştır — büyütmek için tıkla." data-en="Captured directly from /dev/fb0 on live ESP32-S31-Korvo-1 hardware — click any shot to zoom.">Tamamı ESP32-S31-Korvo-1 ekranından (/dev/fb0) birebir yakalanmıştır — büyütmek için tıkla.</p>
+    </div>
+    <div class="gallery">
+      <div class="shot" onclick="openLightbox('img/fresh_doom.png')">
+        <img src="img/fresh_doom.png" alt="DOOM Fullscreen on ESP32-S31" loading="lazy">
+        <div class="shot-cap"><b data-tr="DOOM — Tam Ekran FPS" data-en="DOOM — Fullscreen FPS">DOOM — Tam Ekran FPS</b><span>Klavye • Fare • Xbox</span></div>
+      </div>
+      <div class="shot" onclick="openLightbox('img/fresh_nes_mario.png')">
+        <img src="img/fresh_nes_mario.png" alt="NES Emulation on ESP32-S31" loading="lazy">
+        <div class="shot-cap"><b data-tr="NES Emülatörü — 60 FPS" data-en="NES Emulator — 60 FPS">NES Emülatörü — 60 FPS</b><span>16 kHz APU • 2P</span></div>
+      </div>
+      <div class="shot" onclick="openLightbox('img/fresh_nes_tank.png')">
+        <img src="img/fresh_nes_tank.png" alt="NES Tank 1990 on ESP32-S31" loading="lazy">
+        <div class="shot-cap"><b data-tr="NES — Tank 1990 (2 Kişilik)" data-en="NES — Tank 1990 (2-Player)">NES — Tank 1990 (2 Kişilik)</b><span>Xbox + Klavye</span></div>
+      </div>
+      <div class="shot" onclick="openLightbox('img/fresh_nes_road.png')">
+        <img src="img/fresh_nes_road.png" alt="NES Road Fighter on ESP32-S31" loading="lazy">
+        <div class="shot-cap"><b data-tr="NES — Road Fighter" data-en="NES — Road Fighter">NES — Road Fighter</b><span>Tam Ekran 800×476</span></div>
+      </div>
+      <div class="shot" onclick="openLightbox('img/fresh_wp_prince.png')">
+        <img src="img/fresh_wp_prince.png" alt="Little Prince Wallpaper" loading="lazy">
+        <div class="shot-cap"><b data-tr="Küçük Prens &amp; Hilal Duvar Kağıdı" data-en="Little Prince &amp; Crescent Wallpaper">Küçük Prens &amp; Hilal Duvar Kağıdı</b><span>800×480 BMP</span></div>
+      </div>
+      <div class="shot" onclick="openLightbox('img/fresh_qs.png')">
+        <img src="img/fresh_qs.png" alt="Quick Settings" loading="lazy">
+        <div class="shot-cap"><b data-tr="Hızlı Ayarlar (Sistem Tepsisi)" data-en="Quick Settings Tray">Hızlı Ayarlar (Sistem Tepsisi)</b><span>Wi-Fi • JBL Go 4</span></div>
+      </div>
+      <div class="shot" onclick="openLightbox('img/fresh_start.png')">
+        <img src="img/fresh_start.png" alt="Start Menu" loading="lazy">
+        <div class="shot-cap"><b data-tr="Başlat Menüsü &amp; Arama" data-en="Start Menu &amp; Search">Başlat Menüsü &amp; Arama</b><span>TR / EN</span></div>
+      </div>
+      <div class="shot" onclick="openLightbox('img/fresh_files.png')">
+        <img src="img/fresh_files.png" alt="Files Explorer" loading="lazy">
+        <div class="shot-cap"><b data-tr="Dosyalar &amp; QR Ağ Paylaşımı" data-en="Files &amp; QR Network Drop">Dosyalar &amp; QR Ağ Paylaşımı</b><span>C: • SD • USB</span></div>
+      </div>
+      <div class="shot" onclick="openLightbox('img/fresh_store.png')">
+        <img src="img/fresh_store.png" alt="HanStore App Store" loading="lazy">
+        <div class="shot-cap"><b data-tr="HanStore Uygulama Mağazası" data-en="HanStore App Store">HanStore Uygulama Mağazası</b><span>ABI v1 (.so)</span></div>
+      </div>
+      <div class="shot" onclick="openLightbox('img/fresh_media_istanbul.png')">
+        <img src="img/fresh_media_istanbul.png" alt="Media Player Video" loading="lazy">
+        <div class="shot-cap"><b data-tr="3 Modlu Medya Oynatıcı" data-en="3-Mode Media Player">3 Modlu Medya Oynatıcı</b><span>MP3 • WAV • AVI</span></div>
+      </div>
+      <div class="shot" onclick="openLightbox('img/fresh_audio_bt.png')">
+        <img src="img/fresh_audio_bt.png" alt="Bluetooth A2DP Audio Output" loading="lazy">
+        <div class="shot-cap"><b data-tr="Bluetooth A2DP Ses Çıkışı" data-en="Bluetooth A2DP Audio Output">Bluetooth A2DP Ses Çıkışı</b><span>Auto-Switch</span></div>
+      </div>
+      <div class="shot" onclick="openLightbox('img/fresh_calc.png')">
+        <img src="img/fresh_calc.png" alt="Calculator App" loading="lazy">
+        <div class="shot-cap"><b data-tr="Hesap Makinesi &amp; Araçlar" data-en="Calculator &amp; Built-in Tools">Hesap Makinesi &amp; Araçlar</b><span>Obsidyen + Bordo</span></div>
+      </div>
+    </div>
+    <p style="font-size:12px;color:var(--muted);text-align:center;margin-top:-8px;"
+       data-tr="ℹ Oyun ekran görüntüleri emülatör uyumluluk testi amaçlıdır. HanOS ve HanStore ticari ROM içermez; yalnızca telifsiz açık kaynak homebrew oyunlarla ve DOOM Shareware (Episode 1) ile dağıtılır. Yalnızca ESP32-S31-Korvo-1 V1.1 donanımı içindir."
+       data-en="ℹ Game screenshots demonstrate emulator compatibility only. HanOS and HanStore ship zero commercial ROMs — only copyright-free open-source homebrew titles and DOOM Shareware (Episode 1). Built specifically for ESP32-S31-Korvo-1 V1.1 hardware.">
+      ℹ Oyun ekran görüntüleri emülatör uyumluluk testi amaçlıdır. HanOS ve HanStore ticari ROM içermez; yalnızca telifsiz açık kaynak homebrew oyunlarla ve DOOM Shareware (Episode 1) ile dağıtılır. Yalnızca ESP32-S31-Korvo-1 V1.1 donanımı içindir.
+    </p>
+
+    <!-- ROADMAP / FUTURE NEWS -->
+    <div class="sec-hdr">
+      <h2 data-tr="🚀 Gelecek Sürümler &amp; Yol Haritası" data-en="🚀 Upcoming Roadmap">🚀 Gelecek Sürümler &amp; Yol Haritası</h2>
+      <p data-tr="Yakında OTA ve HanStore üzerinden gelecek yenilikler." data-en="Arriving soon via wireless OTA updates and HanStore.">Yakında OTA ve HanStore üzerinden gelecek yenilikler.</p>
+    </div>
+    <div class="roadmap">
+      <div class="rm-item">
+        <h4 data-tr="🌐 Taurus Yerel Web Tarayıcı" data-en="🌐 Taurus Native Web Browser">🌐 Taurus Yerel Web Tarayıcı</h4>
+        <p data-tr="Düşük RAM tüketimli HTML/okuma motoruyla ESP32-S31 üzerinden doğrudan web sayfalarına erişim." data-en="Ultra-lightweight native web browser built to surf the web within 10 MB of Linux RAM.">Düşük RAM tüketimli HTML/okuma motoruyla ESP32-S31 üzerinden doğrudan web sayfalarına erişim.</p>
+      </div>
+      <div class="rm-item">
+        <h4 data-tr="🎙 Ses Kaydedici (ES8389 ADC)" data-en="🎙 Voice Recorder (ES8389 ADC)">🎙 Ses Kaydedici (ES8389 ADC)</h4>
+        <p data-tr="hanos_audio.ko'ya eklenecek I2S0 RX + DMA RX sürücüsüyle dahili mikrofondan doğrudan .wav ses kaydı." data-en="Adding I2S0 RX + DMA RX to hanos_audio.ko for live microphone .wav recording.">hanos_audio.ko'ya eklenecek I2S0 RX + DMA RX sürücüsüyle dahili mikrofondan doğrudan .wav ses kaydı.</p>
+      </div>
+      <div class="rm-item">
+        <h4 data-tr="🎞 Donanım JPEG Motoru &amp; 640×360 Video" data-en="🎞 Hardware JPEG Engine &amp; 640×360 Video">🎞 Donanım JPEG Motoru &amp; 640×360 Video</h4>
+        <p data-tr="ESP32-S31 donanım JPEG çözücüsüyle çok daha yüksek kare hızında sinematik video oynatma." data-en="Hardware-accelerated MJPEG decoding for higher-resolution, butter-smooth video playback.">ESP32-S31 donanım JPEG çözücüsüyle çok daha yüksek kare hızında sinematik video oynatma.</p>
+      </div>
+      <div class="rm-item">
+        <h4 data-tr="📡 Hızlı Ayarlar 2. Satır &amp; Yeni Oyunlar" data-en="📡 Quick Settings Row 2 &amp; More Games">📡 Hızlı Ayarlar 2. Satır &amp; Yeni Oyunlar</h4>
+        <p data-tr="Tek tık Wi-Fi Paylaşım (Hotspot), Uçak Modu, Game Boy emülatörü ve 2048 mağaza yayını." data-en="One-tap Wi-Fi Sharing, Airplane Mode, plus Game Boy emulator and 2048 store releases.">Tek tık Wi-Fi Paylaşım (Hotspot), Uçak Modu, Game Boy emülatörü ve 2048 mağaza yayını.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 2: LIVE WEBASSEMBLY SIMULATOR ==================== -->
+  <section class="tab-view" id="view-sim">
+    <div class="sim-shell">
+      <div class="sim-bar">
+        <div class="sim-badge"><b data-tr="HanOS Canlı Simülatör" data-en="HanOS Live Simulator">HanOS Canlı Simülatör</b> — <span data-tr="Gerçek C + LVGL 9.6.1 WebAssembly" data-en="Real C + LVGL 9.6.1 WebAssembly">Gerçek C + LVGL 9.6.1 WebAssembly</span></div>
+        <div class="acts">
+          <button class="btn sm" id="btnHwPwr" title="Short press: Power Menu | Hold 2.5s: Reboot">⏻ GPIO42</button>
+          <button class="btn sm" id="btnReboot" data-tr="↻ Yeniden Başlat" data-en="↻ Reboot">↻ Yeniden Başlat</button>
+          <button class="btn sm primary" id="btnFull" data-tr="⛶ Tam Ekran" data-en="⛶ Fullscreen">⛶ Tam Ekran</button>
+        </div>
+      </div>
+
+      <div class="device-bezel" id="bezel">
+        <div class="screen-wrap">
+          <canvas id="screen" width="800" height="480"></canvas>
+          <div id="bootSplash">
+            <canvas id="splashCanvas" width="800" height="480"></canvas>
+          </div>
+        </div>
+        <div class="bezel-foot">
+          <div class="led-box">
+            <div class="ws-led" id="wsLed"></div>
+            <span id="wsLedLbl">WS2812 GPIO37: Off</span>
+          </div>
+          <span>ESP32-S31-Korvo-1 • 800×480 RGB565 • Linux 7.3.9</span>
+        </div>
+      </div>
+
+      <div class="tips" data-tr="<b>İpuçları:</b> Masaüstüne veya Dosyalar içine <b>sağ tıkla</b> • İkonları <b>8×4 ızgarada sürükle-bırak</b> • Sağ alttan <b>Hızlı Ayarlar</b>'ı veya <b>TR/EN</b> dilini dene • <b>HanStore</b>'dan <b>LED Control</b> indirip alttaki WS2812 LED'i yak!"
+           data-en="<b>Tips:</b> <b>Right-click</b> on desktop or inside Files • <b>Drag &amp; drop</b> icons on the 8×4 grid • Click bottom-right <b>Quick Settings</b> or <b>TR/EN</b> • Install <b>LED Control</b> from HanStore to light up the live WS2812 LED below!">
+        <b>İpuçları:</b> Masaüstüne veya Dosyalar içine <b>sağ tıkla</b> • İkonları <b>8×4 ızgarada sürükle-bırak</b> • Sağ alttan <b>Hızlı Ayarlar</b>'ı veya <b>TR/EN</b> dilini dene • <b>HanStore</b>'dan <b>LED Control</b> indirip alttaki WS2812 LED'i yak!
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 3: KARTA YÜKLE (WEB FLASHER + RUFUS GUIDE) ==================== -->
+  <section class="tab-view" id="view-flash">
+    <div class="sec-hdr">
+      <h2 data-tr="⚡ ESP32-S31-Korvo-1 Sıfırdan Kurulum (2 Basit Adım)" data-en="⚡ Fresh Install on ESP32-S31-Korvo-1 (2 Easy Steps)">⚡ ESP32-S31-Korvo-1 Sıfırdan Kurulum (2 Basit Adım)</h2>
+      <p data-tr="Hiçbir derleme aracı kurmadan yaklaşık 1 dakikada gerçek Linux 7.3.9 + HanOS kurulumu." data-en="Boot real Linux 7.3.9 + HanOS in ~1 minute with zero build tools required.">Hiçbir derleme aracı kurmadan yaklaşık 1 dakikada gerçek Linux 7.3.9 + HanOS kurulumu.</p>
+    </div>
+
+    <div class="install-grid">
+      <!-- STEP 1: WEBSERIAL ONE-CLICK FLASHER -->
+      <div class="step-card">
+        <h3><span class="step-num">1</span><span data-tr="SPI Flash Yaz (WebSerial Tek Tık)" data-en="Flash SPI Memory (WebSerial One-Click)">SPI Flash Yaz (WebSerial Tek Tık)</span></h3>
+        <p data-tr="ESP32-S31 kartını <b>UART Type-C</b> portundan bilgisayara bağla. Chrome veya Edge üzerinden tek tıkla Bootloader + OpenSBI + Linux 7.3.9 çekirdeğini <code>0x0</code> adresinden yazdır."
+           data-en="Connect your ESP32-S31 via the <b>UART Type-C</b> port. Click below in Chrome or Edge to flash Bootloader + OpenSBI + Linux 7.3.9 at <code>0x0</code> in one click.">
+          ESP32-S31 kartını <b>UART Type-C</b> portundan bilgisayara bağla. Chrome veya Edge üzerinden tek tıkla Bootloader + OpenSBI + Linux 7.3.9 çekirdeğini <code>0x0</code> adresinden yazdır.
+        </p>
+
+        <div class="acts">
+          <button class="btn primary" id="btnWebFlash" onclick="runWebFlash()" data-tr="⚡ USB Bağla &amp; HanOS Flaşla" data-en="⚡ Connect USB &amp; Flash HanOS">⚡ USB Bağla &amp; HanOS Flaşla</button>
+          <a class="btn sm" href="https://github.com/alihankaradag/HanOS-Releases/releases/latest" target="_blank" rel="noopener" data-tr="⬇ Flash .bin İndir" data-en="⬇ Download Flash .bin">⬇ Flash .bin İndir</a>
+        </div>
+
+        <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:8px;">
+          <span data-tr="İsteğe bağlı özel .bin seç:" data-en="Optional custom .bin file:">İsteğe bağlı özel .bin seç:</span>
+          <input type="file" id="customBinFile" accept=".bin" style="font-size:11.5px;color:var(--text);">
+        </label>
+
+        <div class="prog-wrap"><div class="prog-bar" id="flashProg"></div></div>
+        <div class="term-log" id="flashLog">Hazır. Chrome/Edge üzerinden "USB Bağla &amp; HanOS Flaşla" butonuna tıklayın...</div>
+
+        <details style="font-size:12.5px;color:var(--muted);">
+          <summary style="cursor:pointer;color:var(--gold);font-weight:600;" data-tr="Alternatif: Espressif Flash Download Tool Ayarları" data-en="Alternative: Espressif Flash Download Tool Settings">Alternatif: Espressif Flash Download Tool Ayarları</summary>
+          <div style="margin-top:10px;">
+            <table class="addr-tbl">
+              <tr><th data-tr="Dosya" data-en="File">Dosya</th><th data-tr="Adres" data-en="Address">Adres</th><th>SPI Mode / Size</th></tr>
+              <tr><td><code>hanos-esp32s31-flash.bin</code></td><td><code>0x0</code></td><td>DIO • 16 MB • 921600</td></tr>
+            </table>
+          </div>
+        </details>
+      </div>
+
+      <!-- STEP 2: RUFUS SD CARD GUIDE -->
+      <div class="step-card">
+        <h3><span class="step-num">2</span><span data-tr="Rufus ile MicroSD Kart Hazırla" data-en="Write MicroSD Card with Rufus">Rufus ile MicroSD Kart Hazırla</span></h3>
+        <p data-tr="Linux dosya sistemi, HanOS arayüzü, duvar kağıtları ve dahili DOOM MicroSD kartta yer alır. <b>Rufus</b> sıkıştırılmış <code>.img.xz</code> dosyasını kendisi otomatik açar."
+           data-en="The Linux rootfs, HanOS desktop, wallpapers, and preloaded DOOM live on the MicroSD card. <b>Rufus</b> decompresses the <code>.img.xz</code> image automatically.">
+          Linux dosya sistemi, HanOS arayüzü, duvar kağıtları ve dahili DOOM MicroSD kartta yer alır. <b>Rufus</b> sıkıştırılmış <code>.img.xz</code> dosyasını kendisi otomatik açar.
+        </p>
+
+        <div class="acts">
+          <a class="btn gold" href="https://github.com/alihankaradag/HanOS-Releases/releases/latest" target="_blank" rel="noopener" data-tr="⬇ SD Kart İmajı (.img.xz ~55 MB)" data-en="⬇ SD Card Image (.img.xz ~55 MB)">⬇ SD Kart İmajı (.img.xz ~55 MB)</a>
+          <a class="btn sm" href="https://rufus.ie/" target="_blank" rel="noopener" data-tr="Rufus İndir ↗" data-en="Download Rufus ↗">Rufus İndir ↗</a>
+        </div>
+
+        <ol>
+          <li data-tr="<b>MicroSD kartı</b> (en az 2 GB) kart okuyucuyla PC'ye takın ve <b>Rufus</b>'u açın." data-en="Insert a <b>MicroSD card</b> (2 GB+) into your PC and launch <b>Rufus</b>."><b>MicroSD kartı</b> (en az 2 GB) kart okuyucuyla PC'ye takın ve <b>Rufus</b>'u açın.</li>
+          <li data-tr="<b>SEÇ (SELECT)</b> butonuna basıp indirdiğiniz <code>hanos-sdcard-v2.16.0.img.xz</code> dosyasını seçin." data-en="Click <b>SELECT</b> and choose the downloaded <code>hanos-sdcard-v2.16.0.img.xz</code> file."><b>SEÇ (SELECT)</b> butonuna basıp indirdiğiniz <code>hanos-sdcard-v2.16.0.img.xz</code> dosyasını seçin.</li>
+          <li data-tr="<b>BAŞLAT (START)</b>'a basın. <i>&quot;Çoklu disk bölümü algılandı&quot;</i> uyarısı çıkarsa <b>OK</b> deyin (~30 sn)." data-en="Click <b>START</b>. If prompted with <i>&quot;Multiple partitions detected&quot;</i>, click <b>OK</b> (~30s)."><b>BAŞLAT (START)</b>'a basın. <i>"Çoklu disk bölümü algılandı"</i> uyarısı çıkarsa <b>OK</b> deyin (~30 sn).</li>
+          <li data-tr="SD kartı ESP32-S31'e takıp güç verin — <b>HanOS</b> açılır! Sonraki tüm güncellemeler Wi-Fi üzerinden <b>Ayarlar → Güncellemeler (OTA)</b> ile tek tıkla gelir." data-en="Plug the MicroSD into ESP32-S31 and power on — <b>HanOS</b> boots straight to desktop! All future updates arrive wirelessly via <b>Settings → Updates (OTA)</b>.">SD kartı ESP32-S31'e takıp güç verin — <b>HanOS</b> açılır! Sonraki tüm güncellemeler Wi-Fi üzerinden <b>Ayarlar → Güncellemeler (OTA)</b> ile tek tıkla gelir.</li>
+        </ol>
+
+        <div class="warn-box" data-tr="💡 <b>İpucu:</b> Windows &quot;disk korumalı&quot; derse SD adaptörün yanındaki küçük <b>LOCK</b> mandalını açık konuma getirin ve Rufus'u yönetici olarak çalıştırın. macOS/Linux için <b>BalenaEtcher</b> veya <b>Raspberry Pi Imager</b> kullanabilirsiniz."
+             data-en="💡 <b>Tip:</b> If Windows reports write-protection, slide the physical <b>LOCK</b> switch on your SD adapter up and run Rufus as Administrator. On macOS/Linux use <b>BalenaEtcher</b> or <b>Raspberry Pi Imager</b>.">
+          💡 <b>İpucu:</b> Windows "disk korumalı" derse SD adaptörün yanındaki küçük <b>LOCK</b> mandalını açık konuma getirin ve Rufus'u yönetici olarak çalıştırın. macOS/Linux için <b>BalenaEtcher</b> veya <b>Raspberry Pi Imager</b> kullanabilirsiniz.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>© 2026 <b>Alihan Karadağ</b> — HanOS for ESP32-S31-Korvo-1</span>
+    <div class="acts">
+      <a href="https://github.com/alihankaradag/HanOS-Releases" target="_blank" rel="noopener">HanOS-Releases</a>
+      <span>•</span>
+      <a href="https://github.com/alihankaradag/HanOS-Apps" target="_blank" rel="noopener">HanStore Apps</a>
+      <span>•</span>
+      <a href="https://alihankaradag.github.io/HanOS-Web/" target="_blank" rel="noopener">HanOS-Web</a>
+    </div>
+  </footer>
+</div>
+
+<!-- LIGHTBOX MODAL -->
+<div id="lightbox" onclick="this.classList.remove('open')">
+  <img id="lbImg" src="" alt="Preview">
+</div>
+
+<script>
+// ---- BILINGUAL TR / EN ENGINE ----
+let curLang = "tr";
+function applyLang(lang) {
+  curLang = lang;
+  document.documentElement.lang = lang;
+  document.getElementById("btnLang").textContent = (lang === "tr") ? "EN" : "TR";
+  document.querySelectorAll("[data-tr]").forEach(el => {
+    const val = el.getAttribute("data-" + lang);
+    if (val !== null) el.innerHTML = val;
+  });
+}
+function toggleLang() { applyLang(curLang === "tr" ? "en" : "tr"); }
+
+function openLightbox(src) {
+  document.getElementById("lbImg").src = src;
+  document.getElementById("lightbox").classList.add("open");
+}
+
+function switchTab(name) {
+  ["home", "sim", "flash"].forEach(id => {
+    document.getElementById("tab-" + id).classList.toggle("active", id === name);
+    document.getElementById("view-" + id).classList.toggle("active", id === name);
+  });
+  if (name === "sim") startHanOS();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+// ---- ANIMATED KADIKOY BULL BOOT SPLASH ----
+let splashRunning = false;
+let wasmBootReady = false;
+let splashStartMs = 0;
+const splashImg = new Image();
+splashImg.src = "hanos_logo.jpg";
+
+function runBootSplash(minDurationMs = 2400) {
+  const ov = document.getElementById("bootSplash");
+  const cv = document.getElementById("splashCanvas");
+  const ctx = cv.getContext("2d");
+  ov.classList.remove("hidden");
+  splashRunning = true;
+  splashStartMs = performance.now();
+
+  function frame(now) {
+    if (!splashRunning) return;
+    const elapsed = now - splashStartMs;
+    const t = (elapsed % 4800) / 4800;
+
+    ctx.fillStyle = "#090709";
+    ctx.fillRect(0, 0, 800, 480);
+
+    const lx = 315, ly = 112, lw = 170, lh = 170;
+    ctx.strokeStyle = "rgba(185, 28, 28, 0.72)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(lx - 4, ly - 4, lw + 8, lh + 8, 28);
+    ctx.stroke();
+
+    if (splashImg.complete && splashImg.naturalWidth > 0) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(lx, ly, lw, lh, 24);
+      ctx.clip();
+      ctx.drawImage(splashImg, lx, ly, lw, lh);
+      ctx.restore();
+    }
+
+    const eyePhase = t < 0.46 ? Math.sin((t / 0.46) * Math.PI) : 0;
+    if (eyePhase > 0.02) {
+      const ex = lx + 56, ey = ly + 96;
+      const g = ctx.createRadialGradient(ex, ey, 1, ex, ey, 22);
+      g.addColorStop(0, `rgba(255, 210, 70, ${0.85 * eyePhase})`);
+      g.addColorStop(1, "rgba(255, 140, 20, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(ex, ey, 22, 0, Math.PI * 2); ctx.fill();
+    }
+
+    if (t > 0.42 && t < 0.96) {
+      const sp = (t - 0.42) / 0.54;
+      for (let i = 0; i < 4; i++) {
+        const p = sp - i * 0.12;
+        if (p <= 0 || p >= 1) continue;
+        const alpha = Math.sin(p * Math.PI) * 0.36;
+        const sx = lx + 42 - p * 44 - i * 4;
+        const sy = ly + 114 + p * 18 - Math.sin(p * 3) * 5;
+        const sr = 8 + p * 22;
+        const sg = ctx.createRadialGradient(sx, sy, 2, sx, sy, sr);
+        sg.addColorStop(0, `rgba(225, 220, 232, ${alpha})`);
+        sg.addColorStop(1, "rgba(180, 175, 195, 0)");
+        ctx.fillStyle = sg;
+        ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "700 32px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("HanOS", 400, 330);
+
+    ctx.fillStyle = "#f59e0b";
+    ctx.font = "600 14px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+    ctx.fillText("ESP32-S31 RISC-V  •  Embedded Linux 7.3.9", 400, 356);
+
+    const bx = 250, by = 384, bw = 300, bh = 6;
+    ctx.fillStyle = "#1c1317";
+    ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 3); ctx.fill();
+    const prog = (elapsed % 1600) / 1600;
+    const sw = 100;
+    const sx = bx + prog * (bw - sw);
+    const bg = ctx.createLinearGradient(sx, 0, sx + sw, 0);
+    bg.addColorStop(0, "#991b1b");
+    bg.addColorStop(0.5, "#f59e0b");
+    bg.addColorStop(1, "#dc2626");
+    ctx.fillStyle = bg;
+    ctx.beginPath(); ctx.roundRect(sx, by, sw, bh, 3); ctx.fill();
+
+    if (wasmBootReady && elapsed >= minDurationMs) {
+      splashRunning = false;
+      ov.classList.add("hidden");
+      return;
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+// ---- LIVE WS2812 BEZEL LED ----
+let ledTrigTimer = null;
+window.hanosSetLed = function(r, g, b, trig) {
+  const el = document.getElementById("wsLed");
+  const lb = document.getElementById("wsLedLbl");
+  if (ledTrigTimer) { clearInterval(ledTrigTimer); ledTrigTimer = null; }
+  const paint = (rr, gg, bb) => {
+    if ((rr | gg | bb) === 0) {
+      el.style.background = "#1c181b";
+      el.style.boxShadow = "none";
+    } else {
+      el.style.background = `rgb(${rr},${gg},${bb})`;
+      el.style.boxShadow = `0 0 14px rgba(${rr},${gg},${bb},0.95), 0 0 26px rgba(${rr},${gg},${bb},0.55)`;
+    }
+  };
+  if (trig && trig !== "none") {
+    let phase = 0;
+    lb.textContent = `WS2812 GPIO37: Trigger (${trig})`;
+    ledTrigTimer = setInterval(() => {
+      phase = (phase + 1) % 6;
+      const on = (trig === "heartbeat") ? (phase === 0 || phase === 2) : (phase % 2 === 0);
+      paint(on ? r : 0, on ? g : 0, on ? b : 0);
+    }, trig === "heartbeat" ? 180 : 350);
+  } else {
+    paint(r, g, b);
+    lb.textContent = (r | g | b) ? `WS2812 GPIO37: RGB(${r}, ${g}, ${b})` : "WS2812 GPIO37: Off";
+  }
+};
+
+window.hanosReboot = function() { runBootSplash(2200); };
+window.hanosPowerOff = function() { runBootSplash(9999999); };
+
+// ---- WASM LOADER & 60 FPS CANVAS BLIT + INPUT BRIDGE ----
+let hanosStarted = false;
+window.Module = { locateFile: (p) => p, onRuntimeInitialized: () => {} };
+
+window.hanosReady = function() {
+  wasmBootReady = true;
+  const cv = document.getElementById("screen");
+  const ctx = cv.getContext("2d");
+  const imgData = ctx.createImageData(800, 480);
+
+  const getFb = Module._hanos_web_get_fb;
+  const consumeDirty = Module._hanos_web_consume_dirty;
+  const ptrFn = Module._hanos_web_pointer;
+  const rclkFn = Module._hanos_web_right_click;
+  const whlFn = Module._hanos_web_wheel;
+  const keyFn = Module._hanos_web_key;
+  const hwBtnFn = Module._hanos_web_hw_btn;
+
+  function toCoords(clientX, clientY) {
+    const r = cv.getBoundingClientRect();
+    const x = Math.round(((clientX - r.left) / r.width) * 800);
+    const y = Math.round(((clientY - r.top) / r.height) * 480);
+    return [Math.max(0, Math.min(799, x)), Math.max(0, Math.min(479, y))];
+  }
+
+  let isDown = false;
+  cv.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    const [x, y] = toCoords(e.clientX, e.clientY);
+    rclkFn(x, y);
+  });
+  cv.addEventListener("mousedown", (e) => {
+    if (e.button === 2) return;
+    isDown = true;
+    const [x, y] = toCoords(e.clientX, e.clientY);
+    ptrFn(x, y, 1, 1);
+  });
+  window.addEventListener("mousemove", (e) => {
+    const [x, y] = toCoords(e.clientX, e.clientY);
+    ptrFn(x, y, isDown ? 1 : 0, 1);
+  });
+  window.addEventListener("mouseup", (e) => {
+    if (!isDown) return;
+    isDown = false;
+    const [x, y] = toCoords(e.clientX, e.clientY);
+    ptrFn(x, y, 0, 1);
+  });
+  cv.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const [x, y] = toCoords(e.clientX, e.clientY);
+    whlFn(x, y, e.deltaY < 0 ? 1 : -1);
+  }, { passive: false });
+
+  cv.addEventListener("touchstart", (e) => {
+    e.preventDefault();
+    const t = e.touches[0];
+    const [x, y] = toCoords(t.clientX, t.clientY);
+    ptrFn(x, y, 1, 0);
+  }, { passive: false });
+  cv.addEventListener("touchmove", (e) => {
+    e.preventDefault();
+    const t = e.touches[0];
+    const [x, y] = toCoords(t.clientX, t.clientY);
+    ptrFn(x, y, 1, 0);
+  }, { passive: false });
+  cv.addEventListener("touchend", (e) => {
+    e.preventDefault();
+    const t = e.changedTouches[0];
+    const [x, y] = toCoords(t.clientX, t.clientY);
+    ptrFn(x, y, 0, 0);
+  }, { passive: false });
+
+  window.addEventListener("keydown", (e) => {
+    if (!document.getElementById("view-sim").classList.contains("active")) return;
+    if (e.key === "Backspace") { e.preventDefault(); keyFn(8); }
+    else if (e.key === "Enter") { e.preventDefault(); keyFn(10); }
+    else if (e.key === "Escape") { e.preventDefault(); keyFn(27); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); keyFn(0x1001); }
+    else if (e.key === "ArrowDown") { e.preventDefault(); keyFn(0x1002); }
+    else if (e.key === "ArrowLeft") { e.preventDefault(); keyFn(0x1003); }
+    else if (e.key === "ArrowRight") { e.preventDefault(); keyFn(0x1004); }
+    else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      keyFn(e.key.charCodeAt(0));
+    }
+  });
+
+  const pwrBtn = document.getElementById("btnHwPwr");
+  pwrBtn.onmousedown = pwrBtn.ontouchstart = () => hwBtnFn(1);
+  pwrBtn.onmouseup = pwrBtn.onmouseleave = pwrBtn.ontouchend = () => hwBtnFn(0);
+
+  function blitLoop() {
+    if (consumeDirty()) {
+      const ptr = getFb();
+      const src = new Uint8ClampedArray(Module.HEAPU8.buffer, ptr, 800 * 480 * 4);
+      imgData.data.set(src);
+      ctx.putImageData(imgData, 0, 0);
+    }
+    requestAnimationFrame(blitLoop);
+  }
+  requestAnimationFrame(blitLoop);
+};
+
+function startHanOS() {
+  if (hanosStarted) return;
+  hanosStarted = true;
+  runBootSplash(2200);
+  const s = document.createElement("script");
+  s.src = "hanos.js";
+  document.body.appendChild(s);
+}
+
+document.getElementById("btnReboot").onclick = () => runBootSplash(2000);
+document.getElementById("btnFull").onclick = () => {
+  const el = document.getElementById("bezel");
+  if (!document.fullscreenElement) el.requestFullscreen?.();
+  else document.exitFullscreen?.();
+};
+
+// ---- WEBSERIAL ONE-CLICK ESP32-S31 FLASHER (esptool-js) ----
+function flog(msg) {
+  const el = document.getElementById("flashLog");
+  el.textContent += msg + "\n";
+  el.scrollTop = el.scrollHeight;
+}
+async function runWebFlash() {
+  const btn = document.getElementById("btnWebFlash");
+  const prog = document.getElementById("flashProg");
+  const logEl = document.getElementById("flashLog");
+  logEl.textContent = "";
+  prog.style.width = "0%";
+
+  if (!("serial" in navigator)) {
+    flog("HATA / ERROR: WebSerial yalnızca masaüstü Chrome veya Edge tarayıcısında çalışır.");
+    return;
+  }
+
+  btn.disabled = true;
+  let transport = null;
+  try {
+    flog("1/4  esptool-js v0.8.1 (ESP32-S31) yükleniyor...");
+    const { ESPLoader, Transport } = await import("https://unpkg.com/esptool-js@0.8.1/bundle.js");
+
+    flog("2/4  HanOS Flash imajı hazırlanıyor...");
+    let binBytes;
+    const customInput = document.getElementById("customBinFile");
+    if (customInput && customInput.files && customInput.files.length > 0) {
+      flog("     Seçilen yerel dosya: " + customInput.files[0].name);
+      binBytes = new Uint8Array(await customInput.files[0].arrayBuffer());
+    } else {
+      const resp = await fetch("flash/hanos-esp32s31-flash.bin");
+      if (!resp.ok) throw new Error("Flash .bin indirilemedi (HTTP " + resp.status + "). Releases'tan indirip yukarıdan seçebilirsiniz.");
+      binBytes = new Uint8Array(await resp.arrayBuffer());
+    }
+    flog("     Boyut: " + (binBytes.length / 1048576).toFixed(2) + " MB");
+
+    flog("3/4  USB Seri Port seçin (ESP32-S31 UART)...");
+    const device = await navigator.serial.requestPort({});
+    transport = new Transport(device, true);
+    const loader = new ESPLoader({
+      transport,
+      baudrate: 921600,
+      terminal: {
+        clean() {},
+        writeLine(d) { flog(d); },
+        write(d) { if (d.trim()) flog(d.trim()); }
+      }
+    });
+
+    const chip = await loader.main();
+    flog("     Bağlandı: " + chip);
+
+    flog("4/4  0x0 adresinden flaşlanıyor (lütfen kabloyu çıkarmayın)...");
+    let binStr = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < binBytes.length; i += chunk) {
+      binStr += String.fromCharCode.apply(null, binBytes.subarray(i, i + chunk));
+    }
+
+    await loader.writeFlash({
+      fileArray: [{ data: binStr, address: 0x0 }],
+      flashSize: "16MB",
+      flashMode: "dio",
+      flashFreq: "keep",
+      eraseAll: false,
+      compress: true,
+      reportProgress: (idx, written, total) => {
+        const pct = Math.round((written / total) * 100);
+        prog.style.width = pct + "%";
+      }
+    });
+
+    prog.style.width = "100%";
+    flog("✓ TAMAMLANDI! Kart yeniden başlatılıyor...");
+    await loader.after("hard_reset");
+    flog("✓ Şimdi Adım 2'deki Rufus ile hazırladığınız MicroSD kartı takıp kullanabilirsiniz!");
+  } catch (err) {
+    flog("HATA: " + (err && err.message ? err.message : String(err)));
+  } finally {
+    try { if (transport) await transport.disconnect(); } catch {}
+    btn.disabled = false;
+  }
+}
+</script>
+</body>
+</html>
